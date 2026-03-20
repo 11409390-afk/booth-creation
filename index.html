@@ -1,0 +1,1123 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <title>展場模擬器 (專業存讀檔版)</title>
+    <style>
+        body { margin: 0; overflow: hidden; font-family: "Microsoft JhengHei", sans-serif; }
+        #container { display: flex; height: 100vh; }
+        
+        #sidebar {
+            width: 360px;
+            background: #f8f9fa;
+            border-right: 1px solid #dee2e6;
+            display: flex;
+            flex-direction: column;
+            z-index: 10;
+            box-shadow: 2px 0 5px rgba(0,0,0,0.05);
+        }
+        
+        #sidebar-content {
+            padding: 20px;
+            overflow-y: auto;
+            flex-grow: 1;
+        }
+
+        #canvas-container { flex-grow: 1; background: #e0e0e0; position: relative; outline: none; }
+        
+        h2, h3 { margin-top: 0; color: #333; font-size: 18px; border-bottom: 2px solid #007bff; padding-bottom: 8px; margin-bottom: 15px;}
+        h3 { font-size: 15px; border-bottom: 1px solid #ddd; color: #555; margin-top: 25px; margin-bottom: 10px;}
+
+        .control-group { margin-bottom: 15px; background: #fff; padding: 12px; border-radius: 6px; border: 1px solid #e9ecef; }
+        label { display: block; margin-bottom: 5px; font-weight: bold; font-size: 13px; color: #495057; }
+        input, select { width: 100%; padding: 8px; margin-bottom: 8px; box-sizing: border-box; border: 1px solid #ced4da; border-radius: 4px; font-size: 14px;}
+        
+        /* 按鈕樣式 */
+        .btn-primary { width: 100%; padding: 10px; background: #007bff; color: white; border: none; cursor: pointer; border-radius: 4px; font-weight: bold; transition: 0.2s;}
+        .btn-primary:hover { background: #0056b3; }
+        
+        .btn-success { width: 100%; padding: 12px; background: #28a745; color: white; border: none; cursor: pointer; border-radius: 4px; font-weight: bold; font-size: 15px; margin-top: 5px; box-shadow: 0 2px 4px rgba(0,0,0,0.2);}
+        .btn-success:hover { background: #218838; }
+
+        .btn-secondary { width: 100%; padding: 8px; background: #6c757d; color: white; border: none; cursor: pointer; border-radius: 4px; margin-top: 5px; font-size: 14px;}
+        .btn-secondary:hover { background: #5a6268; }
+
+        .btn-warning { width: 48%; padding: 10px; background: #ffc107; color: #333; border: none; cursor: pointer; border-radius: 4px; font-weight: bold; font-size: 14px; }
+        .btn-warning:hover { background: #e0a800; }
+        
+        .btn-info { width: 48%; padding: 10px; background: #17a2b8; color: white; border: none; cursor: pointer; border-radius: 4px; font-weight: bold; font-size: 14px; }
+        .btn-info:hover { background: #138496; }
+
+        .btn-row { display: flex; justify-content: space-between; margin-bottom: 15px; }
+
+        .btn-group { display: flex; gap: 5px; margin-bottom: 10px; }
+        .btn-mode { flex: 1; padding: 8px; background: #e9ecef; border: 1px solid #ced4da; cursor: pointer; font-size: 12px;}
+        .btn-mode.active { background: #007bff; color: white; border-color: #007bff; }
+
+        #object-list { list-style: none; padding: 0; margin: 0; max-height: 200px; overflow-y: auto; border: 1px solid #eee; background: #fff;}
+        #object-list li { 
+            padding: 8px 10px; cursor: pointer; border-bottom: 1px solid #eee; font-size: 14px; display: flex; justify-content: space-between; align-items: center;
+        }
+        #object-list li:hover { background: #f1f3f5; }
+        #object-list li.selected { background: #e7f1ff; color: #007bff; font-weight: bold; border-left: 4px solid #007bff;}
+        
+        .tv-config { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        
+        .view-controls { display: flex; gap: 5px; margin-bottom: 15px; }
+        .view-btn { flex: 1; padding: 5px; font-size: 12px; cursor: pointer; background: #fff; border: 1px solid #ccc; border-radius: 3px; }
+        .view-btn:hover { background: #eee; }
+        
+        /* 隱藏的檔案上傳 input */
+        #fileInput { display: none; }
+    </style>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/TransformControls.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.17.5/xlsx.full.min.js"></script>
+</head>
+<body>
+
+<div id="container">
+    <div id="sidebar">
+        <div id="sidebar-content">
+            <h2>🏗️ 展場模擬器</h2>
+            
+            <div class="btn-row">
+                <button class="btn-warning" onclick="exportJson()">💾 儲存設定</button>
+                <button class="btn-info" onclick="document.getElementById('fileInput').click()">📂 讀取設定</button>
+                <input type="file" id="fileInput" accept=".json" onchange="importJson(this)">
+            </div>
+
+            <div class="control-group" style="background: #fff3e0; border-color: #ffe0b2;">
+                <label>📊 批次匯入 Excel (公司清單)</label>
+                <button class="btn-secondary" style="background: #ef6c00;" onclick="document.getElementById('excelInput').click()">📂 讀取 Excel (.xlsx)</button>
+                <input type="file" id="excelInput" accept=".xlsx, .xls, .html, .htm" style="display:none" onchange="importExcel(this)">
+                <select id="companySelector" style="margin-top:10px; display:none;" onchange="switchCompany(this.value)">
+                    <option value="">-- 選擇公司 --</option>
+                </select>
+            </div>
+
+            <div class="control-group" style="background: #e8f4fd; border-color: #b8daff;">
+                <label>🏷️ 攤位名稱 (招牌)</label>
+                <input type="text" id="boothName" value="2025 未來科技展" oninput="updateStructure()" placeholder="請輸入名稱...">
+            </div>
+
+            <div class="view-controls">
+                <button class="view-btn" onclick="setCamera('front')">👁️ 正視圖</button>
+                <button class="view-btn" onclick="setCamera('top')">📐 平面圖</button>
+                <button class="view-btn" onclick="setCamera('iso')">🧊 透視圖</button>
+            </div>
+
+            <h3>1. 空間與結構</h3>
+            <div class="control-group">
+                <label>空間尺寸 (公尺)</label>
+                寬: <input type="number" id="roomWidth" value="4" min="2" max="15" step="0.5">
+                深: <input type="number" id="roomDepth" value="3" min="2" max="15" step="0.5">
+                <button class="btn-secondary" onclick="updateStructure()">更新結構</button>
+            </div>
+
+            <div class="control-group">
+                <label>左右側牆面</label>
+                左: <select id="leftWall" onchange="updateStructure()"><option value="none">無</option><option value="panel" selected>展板 (編號 L)</option><option value="redDragon">紅龍</option></select>
+                右: <select id="rightWall" onchange="updateStructure()"><option value="none">無</option><option value="panel" selected>展板 (編號 R)</option><option value="redDragon">紅龍</option></select>
+            </div>
+
+            <h3>2. 家具設備</h3>
+            <div class="control-group">
+                <button class="btn-secondary" onclick="addFurniture({type:'table'})">➕ 桌子</button>
+                <button class="btn-secondary" onclick="addFurniture({type:'chair'})">➕ 椅子</button>
+                <hr style="border:0; border-top:1px dashed #ddd; margin:10px 0;">
+                <label>📺 電視設定</label>
+                <div class="tv-config">
+                    <select id="newTvSize"><option value="42">42吋</option><option value="55" selected>55吋</option><option value="65">65吋</option><option value="85">85吋</option></select>
+                    <select id="newTvType"><option value="stand" selected>落地架</option><option value="desktop">桌上型</option></select>
+                </div>
+                <button class="btn-primary" onclick="addTvFromUI()">➕ 新增電視</button>
+            </div>
+
+            <h3>3. 客製展示物</h3>
+            <div class="control-group">
+                <div style="display:flex; gap:5px;">
+                    <input type="number" id="exWidth" placeholder="寬" value="0.5" step="0.1">
+                    <input type="number" id="exHeight" placeholder="高" value="1.0" step="0.1">
+                    <input type="number" id="exDepth" placeholder="深" value="0.5" step="0.1">
+                </div>
+                <button class="btn-secondary" style="background:#17a2b8;" onclick="addCustomExhibitFromUI()">生成模型</button>
+            </div>
+
+            <h3>4. 海報與佈置</h3>
+            <div class="control-group">
+                <label>1. 選擇牆面位置</label>
+                <select id="posterWall">
+                    <option value="back">背牆 (Back)</option>
+                    <option value="left">左側牆 (Left)</option>
+                    <option value="right">右側牆 (Right)</option>
+                </select>
+                <label style="margin-top:10px;">2. 上傳海報</label>
+                <button class="btn-primary" onclick="document.getElementById('posterInput').click()">🖼️ 上傳圖片 (PNG/JPG)</button>
+                <input type="file" id="posterInput" accept="image/*" style="display:none" onchange="addPosterFromInput(this)">
+                <small style="color:#666; display:block; margin-top:5px; font-size:12px;">* PDF 請先使用 Python 工具轉為圖片</small>
+                <label style="margin-top:10px;">3. 調整尺寸 (選中海報)</label>
+                <div style="display:flex; gap:5px;"><input type="number" id="posterW" placeholder="寬 (m)" step="0.1" onchange="updateSelectedPosterSize()"><input type="number" id="posterH" placeholder="高 (m)" step="0.1" onchange="updateSelectedPosterSize()"></div>
+            </div>
+
+            <h3>5. 物件清單</h3>
+            <div class="btn-group">
+                <button id="mode-translate" class="btn-mode active" onclick="setMode('translate')">移動 (Move)</button>
+                <button id="mode-rotate" class="btn-mode" onclick="setMode('rotate')">旋轉 (Rotate)</button>
+                <button id="mode-scale" class="btn-mode" onclick="setMode('scale')">縮放 (Scale)</button>
+            </div>
+            <ul id="object-list"></ul>
+            <button class="btn-secondary" style="background:#dc3545; margin-top:10px;" onclick="deleteSelected()">🗑️ 刪除選中</button>
+
+            <br>
+            <button class="btn-success" onclick="takeScreenshot()">📷 下載設計圖 (PNG)</button>
+        </div>
+    </div>
+
+    <div id="canvas-container"></div>
+</div>
+
+<script>
+    let scene, camera, renderer, controls, transformControl;
+    let wallsGroup, furnitureGroup, floor, lightsGroup;
+    let objects = []; 
+    
+    function init() {
+        const container = document.getElementById('canvas-container');
+        
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color(0xf0f0f0); 
+        
+        renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+        renderer.setSize(container.clientWidth, container.clientHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        container.appendChild(renderer.domElement);
+
+        camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 100);
+        setCamera('iso');
+
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+        scene.add(ambientLight);
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+        dirLight.position.set(5, 12, 10);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 2048;
+        dirLight.shadow.mapSize.height = 2048;
+        scene.add(dirLight);
+
+        controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+
+        wallsGroup = new THREE.Group();
+        furnitureGroup = new THREE.Group();
+        lightsGroup = new THREE.Group();
+        scene.add(wallsGroup);
+        scene.add(furnitureGroup);
+        scene.add(lightsGroup);
+
+        transformControl = new THREE.TransformControls(camera, renderer.domElement);
+        transformControl.addEventListener('dragging-changed', (e) => { controls.enabled = !e.value; });
+        
+        // 限制物件移動範圍在攤位內 (不穿牆、不穿地)
+        transformControl.addEventListener('objectChange', () => {
+            const obj = transformControl.object;
+            if (!obj || transformControl.mode !== 'translate') return;
+
+            const roomW = parseFloat(document.getElementById('roomWidth').value);
+            const roomD = parseFloat(document.getElementById('roomDepth').value);
+            const roomH = 2.5; // 預設牆高
+
+            const box = new THREE.Box3().setFromObject(obj);
+            
+            // 檢查並修正 X 軸 (左右牆)
+            if (box.min.x < -roomW/2) obj.position.x += (-roomW/2 - box.min.x);
+            if (box.max.x > roomW/2) obj.position.x -= (box.max.x - roomW/2);
+            
+            // 檢查並修正 Y 軸 (地板與天花板)
+            if (box.min.y < 0) obj.position.y += (0 - box.min.y);
+            if (box.max.y > roomH) obj.position.y -= (box.max.y - roomH);
+            
+            // 檢查並修正 Z 軸 (背牆與開口)
+            if (box.min.z < -roomD/2) obj.position.z += (-roomD/2 - box.min.z);
+            if (box.max.z > roomD/2) obj.position.z -= (box.max.z - roomD/2);
+        });
+
+        scene.add(transformControl);
+
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+
+        renderer.domElement.addEventListener('pointerdown', (event) => {
+            const rect = renderer.domElement.getBoundingClientRect();
+            mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+            mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+            raycaster.setFromCamera(mouse, camera);
+            const intersects = raycaster.intersectObjects(furnitureGroup.children, true);
+            if (intersects.length > 0) {
+                let target = intersects[0].object;
+                while(target.parent !== furnitureGroup && target.parent !== null) target = target.parent;
+                selectObject(target);
+            }
+        });
+        
+        renderer.domElement.addEventListener('dblclick', deselect);
+        window.addEventListener('resize', onWindowResize);
+        
+        updateStructure();
+        animate();
+    }
+
+    function onWindowResize() {
+        const container = document.getElementById('canvas-container');
+        camera.aspect = container.clientWidth / container.clientHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(container.clientWidth, container.clientHeight);
+    }
+
+    function animate() {
+        requestAnimationFrame(animate);
+        controls.update();
+        renderer.render(scene, camera);
+    }
+
+    // --- 存檔與讀檔系統 ---
+
+    function exportJson() {
+        // 1. 收集場景設定
+        const layoutData = {
+            settings: {
+                width: document.getElementById('roomWidth').value,
+                depth: document.getElementById('roomDepth').value,
+                leftWall: document.getElementById('leftWall').value,
+                rightWall: document.getElementById('rightWall').value,
+                boothName: document.getElementById('boothName').value
+            },
+            objects: []
+        };
+
+        // 2. 收集家具資料
+        objects.forEach(obj => {
+            layoutData.objects.push({
+                type: obj.userData.type, // 重要：記錄類型
+                name: obj.userData.name,
+                pos: { x: obj.position.x, y: obj.position.y, z: obj.position.z },
+                rot: { x: obj.rotation.x, y: obj.rotation.y, z: obj.rotation.z },
+                // 額外參數 (給電視或展示物用)
+                params: obj.userData.params || {}
+            });
+        });
+
+        // 3. 下載檔案
+        const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(layoutData));
+        const downloadAnchorNode = document.createElement('a');
+        downloadAnchorNode.setAttribute("href", dataStr);
+        // 使用攤位名稱作為檔名
+        const fileName = (document.getElementById('boothName').value || 'exhibition') + "_layout.json";
+        downloadAnchorNode.setAttribute("download", fileName);
+        document.body.appendChild(downloadAnchorNode);
+        downloadAnchorNode.click();
+        downloadAnchorNode.remove();
+    }
+
+    function importJson(input) {
+        const file = input.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            try {
+                const data = JSON.parse(e.target.result);
+                loadLayout(data);
+            } catch (err) {
+                alert("檔案格式錯誤或損毀！");
+                console.error(err);
+            }
+        };
+        reader.readAsText(file);
+        // 清空 input 讓同個檔案可以重複選取
+        input.value = '';
+    }
+
+    function parseHtmlTable(htmlString) {
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(htmlString, 'text/html');
+        const table = doc.querySelector('table.waffle');
+        if (!table) {
+            throw new Error("在 HTML 中找不到 class='waffle' 的表格。");
+        }
+
+        const rows = table.querySelectorAll('tbody > tr');
+        if (rows.length < 3) {
+            throw new Error("HTML 表格格式不符，至少需要 3 行 (標題+頭+資料)。");
+        }
+
+        // The header row in '工作表1.html' is the second row (index 1)
+        const headerRow = rows[1]; 
+        const headerCells = headerRow.querySelectorAll('td, th');
+        
+        const headers = [];
+        // The first cell is a `th` for the row number. The actual content starts from the second cell.
+        for (let i = 1; i < headerCells.length; i++) {
+            // The original xlsx parser produces headers with newlines. innerText should handle this.
+            headers.push(headerCells[i].innerText);
+        }
+        
+        const data = [];
+        // Data rows start from the third row (index 2)
+        for (let i = 2; i < rows.length; i++) {
+            const dataRow = rows[i];
+            const cells = dataRow.querySelectorAll('td, th');
+            const rowData = {};
+            
+            // Skip the first `th` cell (row number).
+            for (let j = 0; j < headers.length; j++) {
+                // The cell index should be j + 1 because we skip the first `th`
+                if (cells[j + 1]) {
+                    rowData[headers[j]] = cells[j + 1].innerText.trim();
+                }
+            }
+            // Only add row if it has a company name (first header)
+            if (rowData[headers[0]]) {
+                data.push(rowData);
+            }
+        }
+        return data;
+    }
+
+    let batchBooths = [];
+    function importExcel(input) {
+        const file = input.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            if (file.name.toLowerCase().endsWith('.html') || file.name.toLowerCase().endsWith('.htm')) {
+                try {
+                    const htmlString = e.target.result;
+                    const jsonData = parseHtmlTable(htmlString);
+                    processExcelData(jsonData);
+                } catch (err) {
+                    alert("HTML 表格解析失敗！\n" + err.message);
+                    console.error(err);
+                }
+            } else { // Assume Excel file
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, {type: 'array'});
+                    const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+                    const jsonData = XLSX.utils.sheet_to_json(firstSheet);
+                    processExcelData(jsonData);
+                } catch (err) {
+                    alert("Excel 解析失敗，請檢查格式！");
+                    console.error(err);
+                }
+            }
+        };
+
+        if (file.name.toLowerCase().endsWith('.html') || file.name.toLowerCase().endsWith('.htm')) {
+            reader.readAsText(file, 'UTF-8');
+        } else {
+            reader.readAsArrayBuffer(file);
+        }
+        input.value = '';
+    }
+
+    function getValueFromRow(row, keyAliases) {
+        for (const alias of keyAliases) {
+            if (row[alias] !== undefined) return row[alias];
+        }
+        // Fallback for partial matches (e.g. HTML innerText vs XLSX parsed header)
+        const simpleAlias = keyAliases[0].split('\n')[0].trim();
+        for (const key in row) {
+            if (key.trim().startsWith(simpleAlias)) {
+                return row[key];
+            }
+        }
+        return undefined;
+    }
+
+    function processExcelData(data) {
+        // Key aliases to handle variations from XLSX and HTML parsing
+        const keyMap = {
+            company: ['公司或是單位全名\nFull Company or Organization Name  ', '公司或是單位全名'],
+            width: ['寬'],
+            depth: ['深'],
+            panels: ['兩側展板'],
+            stanchions: ['紅龍'],
+            displayTable: ['展桌（正面展板）'],
+            furniture: ['桌椅需求(長桌至多2張，策展人員的座位)\nTable & Chair Requirements (For Staff)', '桌椅需求'],
+            tv: ['展示螢幕需求(依照限有器材安排，大小介於40-55吋，如有額外需求請提出)', '展示螢幕需求'],
+            spotlights: ['是否需要展示燈\nSpotlight / Display Lighting', '是否需要展示燈']
+        };
+
+        batchBooths = data.map(row => {
+            const company = getValueFromRow(row, keyMap.company) || '未命名公司';
+            const width = parseFloat(getValueFromRow(row, keyMap.width)) || 4;
+            const depth = parseFloat(getValueFromRow(row, keyMap.depth)) || 3;
+            
+            // 解析牆面邏輯
+            let leftWall = 'none';
+            let rightWall = 'none';
+            const sidePanels = String(getValueFromRow(row, keyMap.panels) || '');
+            const redDragon = String(getValueFromRow(row, keyMap.stanchions) || '');
+            if (sidePanels.includes('左') || (sidePanels !== '0' && sidePanels !== '' && !sidePanels.includes('右'))) leftWall = 'panel';
+            if (sidePanels.includes('右') || (sidePanels !== '0' && sidePanels !== '' && !sidePanels.includes('左'))) rightWall = 'panel';
+            if (redDragon.includes('左') || redDragon === '2') leftWall = 'redDragon';
+            if (redDragon.includes('右') || redDragon === '2') rightWall = 'redDragon';
+
+            // 解析桌椅數量 (例如: "1張桌/2張椅")
+            const furnitureStr = String(getValueFromRow(row, keyMap.furniture) || '');
+            const tableMatch = furnitureStr.match(/(\d+)張桌/);
+            const chairMatch = furnitureStr.match(/(\d+)張椅/);
+            const tableCount = tableMatch ? parseInt(tableMatch[1]) : 0;
+            const chairCount = chairMatch ? parseInt(chairMatch[1]) : 0;
+
+            // 解析螢幕需求
+            const tvStr = String(getValueFromRow(row, keyMap.tv) || '');
+            let tvCount = 0;
+            if (tvStr.includes('是') || tvStr.toLowerCase().includes('yes')) {
+                tvCount = 1;
+            }
+            const tvQtyMatch = tvStr.match(/(\d+)\s*(台|monitors|monitor)/i);
+            if (tvQtyMatch) tvCount = parseInt(tvQtyMatch[1]);
+            
+            const spotlightsStr = String(getValueFromRow(row, keyMap.spotlights) || '').toLowerCase();
+            const hasSpotlights = spotlightsStr.includes('是') || spotlightsStr.includes('yes');
+
+            // 建立物件清單
+            const boothObjects = [];
+            for(let i=0; i<tableCount; i++) boothObjects.push({ type: 'table', name: '會議桌' });
+            for(let i=0; i<chairCount; i++) boothObjects.push({ type: 'chair', name: '椅子' });
+            for(let i=0; i<tvCount; i++) boothObjects.push({ type: 'tv', params: { size: '55', tvType: 'stand' }, name: '55吋電視' });
+
+            // 解析展示桌
+            const displayTableStr = String(getValueFromRow(row, keyMap.displayTable) || '');
+            if (!displayTableStr.includes('不需要') && displayTableStr.trim() !== '') {
+                // 數量等於正面展板數量 (攤位寬度)
+                const displayTableCount = Math.floor(width);
+                for (let i = 0; i < displayTableCount; i++) {
+                    // 移除 placement 參數，所有展桌現在預設靠後牆
+                    boothObjects.push({ type: 'displayTable', name: '展示桌', params: {} });
+                }
+            }
+
+            return {
+                settings: {
+                    width: width,
+                    depth: depth,
+                    leftWall: leftWall,
+                    rightWall: rightWall,
+                    boothName: company,
+                    hasSpotlights: hasSpotlights
+                },
+                objects: boothObjects
+            };
+        });
+
+        const selector = document.getElementById('companySelector');
+        selector.innerHTML = '<option value="">-- 選擇公司 --</option>';
+        
+        // 移除重複或無效的資料列 (例如 Excel 結尾的空行)
+        batchBooths = batchBooths.filter(b => b.settings.boothName && b.settings.boothName !== '未命名公司');
+
+        batchBooths.forEach((booth, index) => {
+            const opt = document.createElement('option');
+            opt.value = index;
+            
+            // 縮短選單顯示名稱
+            let displayName = booth.settings.boothName;
+            if (displayName.length > 15) {
+                displayName = displayName.substring(0, 15) + '...';
+            }
+            opt.textContent = displayName;
+            selector.appendChild(opt);
+        });
+        selector.style.display = 'block';
+        alert(`成功讀取 ${batchBooths.length} 間公司資料！請從下拉選單切換。`);
+    }
+
+    function switchCompany(index) {
+        if (index === "") return;
+        const data = batchBooths[index];
+        loadLayout(data);
+        alert(`已切換至: ${data.settings.boothName}`);
+    }
+
+    function loadLayout(data) {
+        // 1. 還原 UI 設定
+        document.getElementById('roomWidth').value = data.settings.width;
+        document.getElementById('roomDepth').value = data.settings.depth;
+        document.getElementById('leftWall').value = data.settings.leftWall;
+        document.getElementById('rightWall').value = data.settings.rightWall;
+        document.getElementById('boothName').value = data.settings.boothName;
+
+        // 2. 清空場景並更新結構
+        updateStructure();
+        while(furnitureGroup.children.length > 0){ 
+            furnitureGroup.remove(furnitureGroup.children[0]); 
+        }
+        while(lightsGroup.children.length > 0){ 
+            lightsGroup.remove(lightsGroup.children[0]); 
+        }
+        objects = [];
+        deselect();
+        refreshObjectList();
+        
+        // 3. 檢查是否為新匯入 (無位置資訊)，若是則自動佈局
+        const isNewImport = data.objects.length > 0 && !data.objects.some(item => item.pos);
+
+        if (isNewImport) {
+            // --- 自動佈局邏輯 v7 (諮詢區對齊前方) ---
+            const boothW = parseFloat(data.settings.width);
+            const boothD = parseFloat(data.settings.depth);
+
+            const tvs = data.objects.filter(o => o.type === 'tv');
+            const tables = data.objects.filter(o => o.type === 'table');
+            const chairs = data.objects.filter(o => o.type === 'chair');
+            const displayTables = data.objects.filter(o => o.type === 'displayTable');
+
+            // 1. 佈局展示桌 (展桌) - 全部靠後牆
+            const displayTableDepth = 0.5; // from addFurniture
+            const displayTableZ = -boothD / 2 + displayTableDepth / 2 + 0.1;
+            displayTables.forEach((dTable, i) => {
+                // 展桌寬度為1m，剛好對應一個背板
+                const x = -boothW / 2 + 0.5 + i * 1.0;
+                dTable.pos = { x: x, y: 0, z: displayTableZ };
+                dTable.rot = { x: 0, y: 0, z: 0 };
+            });
+
+            // 2. 佈局諮詢桌組 (右前角落, 對齊前方, 平行排列)
+            const tableWidth = 1.5; // from addFurniture
+            const tableDepth = 0.6;
+            const setMargin = 0.2; // 離牆邊界
+            const setGap = 0.3; // 組與組之間的間距
+            let chairsPlaced = 0;
+
+            // Z position is constant for all sets, placed at the front of the booth
+            const tableZ = boothD / 2 - tableDepth - setMargin;
+
+            tables.forEach((table, i) => {
+                // 沿著X軸從右到左平行排列
+                const tableX = boothW / 2 - tableWidth / 2 - setMargin - (i * (tableWidth + setGap));
+                
+                table.pos = { x: tableX, y: 0, z: tableZ };
+                table.rot = { x: 0, y: 0, z: 0 }; // 與前方對齊
+
+                // 在桌子後方放椅子，使其面向桌子 (前方)
+                const chairZ = tableZ - tableDepth / 2 - 0.4; // 在桌子後方
+                if (chairsPlaced < chairs.length) {
+                    chairs[chairsPlaced].pos = { x: tableX - 0.35, y: 0, z: chairZ };
+                    chairs[chairsPlaced].rot = { x: 0, y: Math.PI, z: 0 }; // 旋轉180度，使其面向前方 (+Z)
+                    chairsPlaced++;
+                }
+                if (chairsPlaced < chairs.length) {
+                    chairs[chairsPlaced].pos = { x: tableX + 0.35, y: 0, z: chairZ };
+                    chairs[chairsPlaced].rot = { x: 0, y: Math.PI, z: 0 }; // 旋轉180度，使其面向前方 (+Z)
+                    chairsPlaced++;
+                }
+            });
+
+            // 3. 佈局電視
+            const displayTableHeight = 1.0;
+            const tableHeight = 0.75; // from addFurniture
+            tvs.forEach((tv, i) => {
+                tv.params.tvType = 'desktop'; // 強制使用桌上型
+                if (tv.name && tv.name.includes('落地')) {
+                    tv.name = `${tv.params.size || '55'}吋電視`;
+                }
+
+                // 優先放在後方展桌上
+                if (displayTables.length > 0) {
+                    const targetTable = displayTables[i % displayTables.length];
+                    tv.pos = { x: targetTable.pos.x, y: displayTableHeight, z: targetTable.pos.z };
+                    tv.rot = { x: 0, y: 0, z: 0 };
+                } 
+                // 其次放在諮詢桌上
+                else if (tables.length > 0) {
+                    const targetTable = tables[i % tables.length];
+                    // 放在桌子中間，並跟隨桌子旋轉
+                    tv.pos = { x: targetTable.pos.x, y: tableHeight, z: targetTable.pos.z }; 
+                    tv.rot = { x: 0, y: 0, z: 0 }; // 跟隨桌子旋轉 (現在是0度)
+                }
+                // 都沒有桌子，就放回背牆落地架
+                else {
+                    tv.params.tvType = 'stand';
+                    const x = (boothW / (tvs.length + 1)) * (i + 1) - (boothW / 2);
+                    tv.pos = { x: x, y: 0, z: -boothD / 2 + 0.5 }; // 靠後牆
+                    tv.rot = { x: 0, y: 0, z: 0 };
+                }
+            });
+
+            // 4. 如果需要，添加聚光燈
+            if (data.settings.hasSpotlights) {
+                const numLights = Math.max(1, Math.floor(boothW / 1.5)); // 每 1.5m 一盞，至少一盞
+                for (let i = 0; i < numLights; i++) {
+                    const lightX = (boothW / (numLights + 1)) * (i + 1) - (boothW / 2);
+                    createSpotlight(new THREE.Vector3(lightX, 2.45, -boothD / 2 + 0.1));
+                }
+            }
+        }
+
+        // 5. 根據 data.objects 建立所有家具 (無論是自動佈局還是讀檔)
+        data.objects.forEach(item => {
+            addFurniture({
+                type: item.type,
+                params: item.params,
+                pos: item.pos,
+                rot: item.rot,
+                forceName: item.name
+            });
+        });
+    }
+
+    function createSpotlight(position) {
+        const lampGroup = new THREE.Group();
+        const lampMat = new THREE.MeshStandardMaterial({ color: 0xaaaaaa, roughness: 0.4 });
+        
+        // 燈具的視覺模型
+        const clip = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.15), lampMat);
+        clip.position.set(0, 0, -0.05);
+        const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.2), lampMat);
+        arm.rotation.x = Math.PI / 4;
+        arm.position.set(0, -0.05, 0.1);
+        const head = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 0.12), lampMat);
+        head.position.set(0, -0.1, 0.2);
+        head.rotation.x = Math.PI / 2.5;
+        
+        lampGroup.add(clip, arm, head);
+        lampGroup.position.copy(position);
+        lightsGroup.add(lampGroup);
+
+        // 實際的 Three.js 光源
+        const spotLight = new THREE.SpotLight(0xfff5e0, 1.5, 8, Math.PI / 6, 0.3, 2);
+        spotLight.position.copy(position);
+        spotLight.castShadow = true;
+        spotLight.shadow.mapSize.width = 1024;
+        spotLight.shadow.mapSize.height = 1024;
+
+        // 光源需要一個目標來照射
+        const target = new THREE.Object3D();
+        target.position.set(position.x, 0, position.z + 2);
+        scene.add(target); // 目標必須在場景中
+        spotLight.target = target;
+
+        lightsGroup.add(spotLight, spotLight.target);
+    }
+
+    // --- 截圖功能 ---
+    function takeScreenshot() {
+        deselect();
+        controls.enabled = false; // 禁用控制器以避免干擾
+
+        const originalPos = camera.position.clone();
+        const originalTarget = controls.target.clone();
+
+        const views = [
+            { name: '透視圖 (Isometric)', view: 'iso' },
+            { name: '正視圖 (Front)', view: 'front' },
+            { name: '平面圖 (Top)', view: 'top' }
+        ];
+
+        const rendererCanvas = renderer.domElement;
+        const w = rendererCanvas.width;
+        const h = rendererCanvas.height;
+        const labelHeight = 40;
+        const totalWidth = w * views.length;
+        const totalHeight = h + labelHeight;
+
+        // 建立一個新的 canvas 來組合圖片
+        const compositeCanvas = document.createElement('canvas');
+        compositeCanvas.width = totalWidth;
+        compositeCanvas.height = totalHeight;
+        const ctx = compositeCanvas.getContext('2d');
+
+        // 填滿白色背景
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, totalWidth, totalHeight);
+
+        // 設定標籤文字樣式
+        ctx.fillStyle = '#000000';
+        ctx.font = 'bold 16px "Microsoft JhengHei", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        // 依次渲染每個視角並繪製到組合畫布上
+        for (let i = 0; i < views.length; i++) {
+            const viewInfo = views[i];
+            setCamera(viewInfo.view);
+            renderer.render(scene, camera);
+            const xOffset = i * w;
+            ctx.drawImage(rendererCanvas, xOffset, 0);
+            ctx.fillText(viewInfo.name, xOffset + w / 2, h + labelHeight / 2);
+        }
+
+        // 還原原始相機位置和控制器狀態
+        camera.position.copy(originalPos);
+        controls.target.copy(originalTarget);
+        controls.update();
+        controls.enabled = true;
+        
+        // 為了讓使用者介面立即反應，重新渲染一次原始視角
+        renderer.render(scene, camera);
+
+        // 觸發下載
+        const link = document.createElement('a');
+        link.download = (document.getElementById('boothName').value || 'design_perspectives') + '.png';
+        link.href = compositeCanvas.toDataURL('image/png');
+        link.click();
+    }
+
+    // --- 視角切換 ---
+    function setCamera(view) {
+        if(view === 'top') {
+            camera.position.set(0, 10, 0);
+            camera.lookAt(0, 0, 0);
+        } else if (view === 'front') {
+            camera.position.set(0, 1.5, 12);
+            camera.lookAt(0, 1.5, 0);
+        } else { // iso
+            camera.position.set(6, 6, 10);
+            camera.lookAt(0, 0, 0);
+        }
+        if(controls) controls.update();
+    }
+
+    // --- 貼圖生成 ---
+    function createTexture(text, bgColor='#222', fontColor='#fff', isSign=false) {
+        const canvas = document.createElement('canvas');
+        if(isSign) {
+            canvas.width = 1024;
+            canvas.height = 128;
+        } else {
+            canvas.width = 256;
+            canvas.height = 512;
+        }
+        const ctx = canvas.getContext('2d');
+        
+        ctx.fillStyle = bgColor;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        
+        ctx.strokeStyle = '#333';
+        ctx.lineWidth = isSign ? 0 : 10;
+        ctx.strokeRect(0, 0, canvas.width, canvas.height);
+
+        ctx.fillStyle = fontColor;
+        ctx.textBaseline = 'middle';
+        ctx.textAlign = 'center';
+        
+        if(isSign) {
+            ctx.font = 'bold 60px "Microsoft JhengHei", Arial';
+            ctx.fillText(text, canvas.width/2, canvas.height/2);
+        } else {
+            ctx.font = 'bold 80px Arial';
+            ctx.textBaseline = 'top';
+            ctx.fillText(text, 128, 40);
+        }
+
+        return new THREE.CanvasTexture(canvas);
+    }
+
+    // --- 結構生成 (包含招牌) ---
+    function updateStructure() {
+        const w = parseFloat(document.getElementById('roomWidth').value);
+        const d = parseFloat(document.getElementById('roomDepth').value);
+        const leftType = document.getElementById('leftWall').value;
+        const rightType = document.getElementById('rightWall').value;
+        const boothName = document.getElementById('boothName').value;
+
+        while(wallsGroup.children.length > 0){ wallsGroup.remove(wallsGroup.children[0]); }
+        if(floor) scene.remove(floor);
+
+        const floorGeo = new THREE.PlaneGeometry(w, d);
+        const floorMat = new THREE.MeshStandardMaterial({ color: 0x3b82f6, roughness: 0.8, side: THREE.DoubleSide });
+        floor = new THREE.Mesh(floorGeo, floorMat);
+        floor.rotation.x = -Math.PI / 2;
+        floor.receiveShadow = true;
+        scene.add(floor);
+        
+        const grid = new THREE.GridHelper(Math.max(w, d)*2, 20);
+        grid.position.y = 0.01;
+        grid.material.opacity = 0.2;
+        grid.material.transparent = true;
+        wallsGroup.add(grid);
+
+        // 招牌
+        const signH = 0.4; 
+        const signGeo = new THREE.BoxGeometry(w, signH, 0.05);
+        const signTexture = createTexture(boothName, '#0056b3', '#ffffff', true);
+        const signMat = new THREE.MeshBasicMaterial({ map: signTexture }); 
+        const darkMat = new THREE.MeshStandardMaterial({ color: 0x333333 });
+        const sign = new THREE.Mesh(signGeo, [darkMat, darkMat, darkMat, darkMat, signMat, darkMat]);
+        sign.position.set(0, 2.5 + signH/2, d/2); 
+        wallsGroup.add(sign);
+
+        // 牆面
+        const panelW = 1.0, gap = 0.02;
+        for(let i=0; i<Math.ceil(w); i++) {
+            let xPos = -w/2 + i * panelW + 0.5;
+            if(xPos > w/2) break;
+            const matFront = new THREE.MeshStandardMaterial({ map: createTexture(`B${i+1}`), roughness: 0.8 });
+            const panel = new THREE.Mesh(new THREE.BoxGeometry(panelW-gap, 2.5, 0.05), [darkMat, darkMat, darkMat, darkMat, matFront, darkMat]);
+            panel.position.set(xPos, 1.25, -d/2);
+            wallsGroup.add(panel);
+        }
+        if(leftType === 'panel') {
+            for(let i=0; i<Math.ceil(d); i++) {
+                let zPos = -d/2 + i * panelW + 0.5;
+                if(zPos > d/2) break;
+                const matFront = new THREE.MeshStandardMaterial({ map: createTexture(`L${i+1}`), roughness: 0.8 });
+                const panel = new THREE.Mesh(new THREE.BoxGeometry(0.05, 2.5, panelW-gap), [matFront, darkMat, darkMat, darkMat, darkMat, darkMat]);
+                panel.position.set(-w/2, 1.25, zPos);
+                wallsGroup.add(panel);
+            }
+        } else if (leftType === 'redDragon') createRedDragonRow(-w/2 + 0.2, d, wallsGroup);
+        if(rightType === 'panel') {
+            for(let i=0; i<Math.ceil(d); i++) {
+                let zPos = -d/2 + i * panelW + 0.5;
+                if(zPos > d/2) break;
+                const matFront = new THREE.MeshStandardMaterial({ map: createTexture(`R${i+1}`), roughness: 0.8 });
+                const panel = new THREE.Mesh(new THREE.BoxGeometry(0.05, 2.5, panelW-gap), [darkMat, matFront, darkMat, darkMat, darkMat, darkMat]);
+                panel.position.set(w/2, 1.25, zPos);
+                wallsGroup.add(panel);
+            }
+        } else if (rightType === 'redDragon') createRedDragonRow(w/2 - 0.2, d, wallsGroup);
+    }
+
+    function createRedDragonRow(x, depth, group) {
+        for(let i=0; i<Math.ceil(depth/1.5); i++) {
+            const z = -depth/2 + 0.5 + i*1.5;
+            if(z > depth/2) break;
+            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.03,0.9), new THREE.MeshStandardMaterial({color:0xaaaaaa}));
+            pole.position.set(x, 0.45, z);
+            const base = new THREE.Mesh(new THREE.CylinderGeometry(0.15,0.15,0.02), new THREE.MeshStandardMaterial({color:0x333333}));
+            base.position.set(x, 0.01, z);
+            group.add(pole, base);
+        }
+    }
+
+    // --- UI 觸發的包裝函式 ---
+    function addTvFromUI() {
+        addFurniture({
+            type: 'tv',
+            params: {
+                size: document.getElementById('newTvSize').value,
+                tvType: document.getElementById('newTvType').value
+            }
+        });
+    }
+
+    function addCustomExhibitFromUI() {
+        addFurniture({
+            type: 'exhibit',
+            params: {
+                w: parseFloat(document.getElementById('exWidth').value)||0.5,
+                h: parseFloat(document.getElementById('exHeight').value)||1.0,
+                d: parseFloat(document.getElementById('exDepth').value)||0.5
+            }
+        });
+    }
+
+    function addPosterFromInput(input) {
+        const file = input.files[0];
+        if(!file) return;
+        
+        const wallSelect = document.getElementById('posterWall').value;
+        
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const img = new Image();
+            img.onload = function() {
+                const aspect = img.width / img.height;
+                // 預設高度 1.5m，寬度依比例調整
+                const h = 1.5;
+                const w = h * aspect;
+                addFurniture({ type: 'poster', params: { w: w, h: h, textureData: e.target.result, wall: wallSelect }, forceName: file.name });
+            };
+            img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+        input.value = '';
+    }
+
+    function updateSelectedPosterSize() {
+        if (!transformControl.object || transformControl.object.userData.type !== 'poster') return;
+        const obj = transformControl.object;
+        const newW = parseFloat(document.getElementById('posterW').value);
+        const newH = parseFloat(document.getElementById('posterH').value);
+        if (newW > 0 && newH > 0) {
+            obj.geometry.dispose();
+            obj.geometry = new THREE.PlaneGeometry(newW, newH);
+            obj.userData.params.w = newW;
+            obj.userData.params.h = newH;
+        }
+    }
+
+    // --- 統一的家具生成 (支援存讀檔) ---
+    function addFurniture(config) {
+        let obj, id = Date.now() + Math.random(); // 避免 id 重複
+        const type = config.type;
+        const params = config.params || {};
+        
+        if (type === 'table') {
+            const group = new THREE.Group();
+            const top = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.05, 0.6), new THREE.MeshStandardMaterial({color:0x2e7d32}));
+            top.position.y = 0.75; top.castShadow = true;
+            const legGeo = new THREE.CylinderGeometry(0.03, 0.03, 0.75);
+            const legMat = new THREE.MeshStandardMaterial({color:0xdddddd});
+            [[-0.6,-0.2],[0.6,-0.2],[-0.6,0.2],[0.6,0.2]].forEach(p=>{
+                const l = new THREE.Mesh(legGeo, legMat); l.position.set(p[0],0.375,p[1]); group.add(l);
+            });
+            group.add(top); obj = group; 
+            obj.userData = {id:id, name: config.forceName || '會議桌', type: 'table', params:{}};
+        } 
+        else if (type === 'chair') {
+            const group = new THREE.Group();
+            const seat = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.05, 0.4), new THREE.MeshStandardMaterial({color:0x555555}));
+            seat.position.y = 0.45;
+            const back = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.05), new THREE.MeshStandardMaterial({color:0x555555}));
+            back.position.set(0, 0.65, 0.175);
+            const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.45), new THREE.MeshStandardMaterial({color:0xaaaaaa}));
+            leg.position.y = 0.225;
+            const base = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.02), new THREE.MeshStandardMaterial({color:0xaaaaaa}));
+            base.position.y = 0.01;
+            group.add(seat, back, leg, base); obj = group; 
+            obj.userData = {id:id, name: config.forceName || '椅子', type: 'chair', params:{}};
+        }
+        else if (type === 'tv') {
+            const size = params.size || '55';
+            const tvType = params.tvType || 'stand';
+            
+            let w = size=='42'?0.93:size=='65'?1.45:size=='85'?1.9:1.2;
+            const h = w*0.56;
+            const group = new THREE.Group();
+            const screen = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.05), new THREE.MeshStandardMaterial({color:0x111111}));
+            const display = new THREE.Mesh(new THREE.PlaneGeometry(w*0.95, h*0.9), new THREE.MeshBasicMaterial({color:0x00aaff}));
+            display.position.z = 0.026; screen.add(display);
+            if(tvType === 'stand') {
+                screen.position.y = 1.5;
+                const pole = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.5, 0.05), new THREE.MeshStandardMaterial({color:0x333333}));
+                pole.position.set(0, 0.75, -0.05);
+                const base = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.04, 0.5), new THREE.MeshStandardMaterial({color:0x333333}));
+                base.position.y = 0.02; group.add(pole, base, screen); 
+            } else {
+                // 桌上型電視，模型底部在 y=0
+                const neckHeight = 0.15;
+                screen.position.y = 0.02 + neckHeight + h/2;
+                const base = new THREE.Mesh(new THREE.BoxGeometry(w*0.4, 0.02, 0.2), new THREE.MeshStandardMaterial({color:0x222222}));
+                base.position.y = 0.01;
+                const neck = new THREE.Mesh(new THREE.BoxGeometry(0.06, neckHeight, 0.02), new THREE.MeshStandardMaterial({color:0x222222}));
+                neck.position.y = 0.02 + neckHeight/2; group.add(base, neck, screen);
+            }
+            obj = group; 
+            obj.userData = {id:id, name: config.forceName || `${size}吋電視`, type: 'tv', params: params};
+        }
+        else if (type === 'displayTable') {
+            const w = 1.0, h = 1.0, d = 0.5;
+            const group = new THREE.Group();
+            const pedestal = new THREE.Mesh(
+                new THREE.BoxGeometry(w, h, d), 
+                new THREE.MeshStandardMaterial({color: 0xf5f5f5, roughness: 0.2})
+            );
+            pedestal.position.y = h/2;
+            pedestal.castShadow = true;
+            pedestal.receiveShadow = true;
+            group.add(pedestal);
+            obj = group;
+            obj.userData = {id:id, name: config.forceName || '展示桌', type: 'displayTable', params: params};
+        }
+        else if (type === 'exhibit') {
+            const w = params.w || 0.5;
+            const h = params.h || 1.0;
+            const d = params.d || 0.5;
+            const group = new THREE.Group();
+            const box = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({color:0xff9800, roughness:0.3}));
+            box.position.y = h/2; group.add(box);
+            const edges = new THREE.LineSegments(new THREE.EdgesGeometry(box.geometry), new THREE.LineBasicMaterial({color:0x000000}));
+            edges.position.y = h/2; group.add(edges);
+            obj = group; 
+            obj.userData = {id:id, name: config.forceName || '展示物', type: 'exhibit', params: params};
+        }
+        else if (type === 'poster') {
+            const w = params.w || 1.0;
+            const h = params.h || 1.5;
+            const wall = params.wall || 'back';
+            const textureData = params.textureData;
+            const geometry = new THREE.PlaneGeometry(w, h);
+            let material;
+            if (textureData) {
+                const tex = new THREE.TextureLoader().load(textureData);
+                material = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, transparent: true });
+            } else {
+                material = new THREE.MeshStandardMaterial({ color: 0xcccccc, side: THREE.DoubleSide });
+            }
+            obj = new THREE.Mesh(geometry, material);
+            
+            // 根據牆面設定位置
+            if (!config.pos) {
+                const rD = parseFloat(document.getElementById('roomDepth').value);
+                const rW = parseFloat(document.getElementById('roomWidth').value);
+                if (wall === 'left') {
+                    obj.position.set(-rW/2 + 0.06, 1.5, 0);
+                    obj.rotation.y = Math.PI / 2;
+                } else if (wall === 'right') {
+                    obj.position.set(rW/2 - 0.06, 1.5, 0);
+                    obj.rotation.y = -Math.PI / 2;
+                } else { // back
+                    obj.position.set(0, 1.5, -rD/2 + 0.06);
+                }
+            }
+            obj.userData = {id:id, name: config.forceName || '海報', type: 'poster', params: {...params, wall: wall}};
+        }
+
+        // 位置處理：如果有指定位置(讀取檔案時)則使用，否則隨機
+        if (config.pos) {
+            obj.position.set(config.pos.x, config.pos.y, config.pos.z);
+        } else if (type !== 'poster') {
+            // 只有非海報類才隨機放置 (海報已在上方設定好預設位置)
+            obj.position.set((Math.random()-0.5), 0, (Math.random()-0.5));
+        }
+
+        // 旋轉處理
+        if (config.rot) {
+            obj.rotation.set(config.rot.x, config.rot.y, config.rot.z);
+        }
+
+        furnitureGroup.add(obj);
+        objects.push(obj);
+        refreshObjectList();
+        
+        // 如果是新建的(沒有指定位置)，自動選取
+        if (!config.pos) selectObject(obj);
+    }
+
+    function selectObject(o) { 
+        transformControl.attach(o); 
+        document.querySelectorAll('li').forEach(l=>l.classList.remove('selected')); 
+        const l=document.getElementById(`li-${o.userData.id}`); 
+        if(l)l.classList.add('selected'); 
+
+        // 海報特殊處理：鎖定軸向與更新尺寸輸入框
+        if (o.userData.type === 'poster') {
+            const wall = o.userData.params.wall;
+            transformControl.showX = (wall === 'back'); // 背牆只能左右移
+            transformControl.showZ = (wall !== 'back'); // 側牆只能前後移
+            document.getElementById('posterW').value = o.userData.params.w;
+            document.getElementById('posterH').value = o.userData.params.h;
+        } else {
+            transformControl.showX = transformControl.showZ = true;
+            document.getElementById('posterW').value = '';
+            document.getElementById('posterH').value = '';
+        }
+    }
+    function deselect() { transformControl.detach(); document.querySelectorAll('li').forEach(l=>l.classList.remove('selected')); }
+    function setMode(m) { transformControl.setMode(m); document.querySelectorAll('.btn-mode').forEach(b=>b.classList.remove('active')); document.getElementById(`mode-${m}`).classList.add('active'); }
+    function deleteSelected() { if(transformControl.object){ const o=transformControl.object; furnitureGroup.remove(o); objects=objects.filter(x=>x!==o); transformControl.detach(); refreshObjectList(); }}
+    function refreshObjectList() { const l=document.getElementById('object-list'); l.innerHTML=''; objects.forEach((o,i)=>{const li=document.createElement('li'); li.id=`li-${o.userData.id}`; li.innerHTML=`<span>${o.userData.name}</span><small>#${i+1}</small>`; li.onclick=()=>selectObject(o); l.appendChild(li);});}
+
+    init();
+</script>
+</body>
+</html>
